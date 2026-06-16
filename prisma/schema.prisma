@@ -1,0 +1,121 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Client {
+  id           Int      @id @default(autoincrement())
+  name         String
+  displayName  String
+  plan         Plan     @default(STARTER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  leads        Lead[]
+  scenarios    EmailScenario[]
+  alerts       HotLeadAlert[]
+  @@map("clients")
+}
+
+enum Plan { STARTER STANDARD ENTERPRISE }
+
+model Lead {
+  id             Int        @id @default(autoincrement())
+  clientId       Int
+  name           String
+  email          String
+  phone          String?
+  source         String
+  status         LeadStatus @default(ACTIVE)
+  score          Int        @default(0)
+  currentStep    Int        @default(0)
+  notes          String?
+  unsubscribed   Boolean    @default(false)
+  lastActivityAt DateTime?
+  registeredAt   DateTime   @default(now())
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  client         Client     @relation(fields: [clientId], references: [id])
+  emailLogs      EmailLog[]
+  alerts         HotLeadAlert[]
+  @@map("leads")
+}
+
+enum LeadStatus { ACTIVE HOT HANDED_OVER CONVERTED UNSUBSCRIBED }
+
+model EmailScenario {
+  id          Int     @id @default(autoincrement())
+  clientId    Int?
+  name        String
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+  client      Client?  @relation(fields: [clientId], references: [id])
+  steps       EmailStep[]
+  @@map("email_scenarios")
+}
+
+model EmailStep {
+  id           Int    @id @default(autoincrement())
+  scenarioId   Int
+  stepNumber   Int
+  sendAtDays   Int
+  subject      String
+  bodyHtml     String
+  bodyText     String
+  scoreOnOpen  Int    @default(5)
+  scoreOnClick Int    @default(10)
+  isActive     Boolean @default(true)
+  createdAt    DateTime @default(now())
+  scenario     EmailScenario @relation(fields: [scenarioId], references: [id])
+  logs         EmailLog[]
+  @@map("email_steps")
+}
+
+model EmailLog {
+  id                String   @id @default(uuid())
+  leadId            Int
+  stepId            Int
+  sendgridMessageId String?  @unique
+  sentAt            DateTime @default(now())
+  openedAt          DateTime?
+  clickedAt         DateTime?
+  repliedAt         DateTime?
+  bouncedAt         DateTime?
+  lead              Lead      @relation(fields: [leadId], references: [id])
+  step              EmailStep @relation(fields: [stepId], references: [id])
+  @@map("email_logs")
+}
+
+model HotLeadAlert {
+  id            Int         @id @default(autoincrement())
+  leadId        Int
+  clientId      Int
+  triggerReason String
+  triggeredAt   DateTime    @default(now())
+  status        AlertStatus @default(PENDING)
+  lead          Lead   @relation(fields: [leadId], references: [id])
+  client        Client @relation(fields: [clientId], references: [id])
+  @@map("hot_lead_alerts")
+}
+
+enum AlertStatus { PENDING NOTIFIED HANDED_OVER }
+
+model EmailJob {
+  id          Int       @id @default(autoincrement())
+  leadId      Int
+  stepId      Int
+  scheduledAt DateTime
+  status      JobStatus @default(PENDING)
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime  @default(now())
+  @@index([scheduledAt, status])
+  @@map("email_jobs")
+}
+
+enum JobStatus { PENDING PROCESSING DONE FAILED CANCELLED }
